@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Chatbot de Raspberry Pi</title>
+    <style>
+        /* Estilos básicos para el chat */
+        body { font-family: Arial, sans-serif; background-color: #f4f4f9; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .chat-container { background: white; width: 400px; height: 600px; box-shadow: 0 4px 8px rgba(0,0,0,0.1); display: flex; flex-direction: column; border-radius: 8px; overflow: hidden; }
+        #chat-box { flex-grow: 1; padding: 15px; overflow-y: auto; border-bottom: 1px solid #eee; }
+        .message { margin-bottom: 10px; padding: 8px; border-radius: 5px; }
+        .user-msg { background-color: #d1e7dd; text-align: right; margin-left: auto; width: fit-content; max-width: 80%; }
+        .bot-msg { background-color: #f8d7da; text-align: left; width: fit-content; max-width: 80%; }
+        #input-container { display: flex; padding: 10px; }
+        #user-input { flex-grow: 1; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-right: 10px; }
+        #send-button { padding: 10px 15px; border: none; background-color: #007bff; color: white; border-radius: 4px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div id="chat-box">
+        <div class="message bot-msg">¡Bienvenido! Estoy conectado a tu Raspberry Pi. Escribe /ayuda para ver los comandos.</div>
+    </div>
+    <div id="input-container">
+        <input type="text" id="user-input" placeholder="Escribe tu mensaje o comando...">
+        <button id="send-button">Enviar</button>
+    </div>
+</div>
+
+<script>
+    // **IMPORTANTE**: CAMBIA ESTA URL POR LA IP REAL DE TU RASPBERRY PI
+    const API_URL = 'http://192.168.1.137:8080/api/chat';
+    
+    const inputElement = document.getElementById('user-input');
+    const sendButton = document.getElementById('send-button');
+    const chatBox = document.getElementById('chat-box');
+
+    // Función para añadir mensajes al DOM
+    function addMessage(text, sender) {
+        const messageDiv = document.createElement('div');
+        messageDiv.classList.add('message', sender === 'user' ? 'user-msg' : 'bot-msg');
+        messageDiv.textContent = text;
+        chatBox.appendChild(messageDiv);
+        // Scroll automático al final
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    // Función principal para enviar el mensaje al backend de Python
+    async function sendMessage() {
+        const message = inputElement.value.trim();
+        if (!message) return;
+
+        // 1. Mostrar el mensaje del usuario
+        addMessage(message, 'user');
+        inputElement.value = ''; // Limpiar la caja de texto
+
+        try {
+            // 2. Realizar la solicitud POST a la API de Flask
+            const response = await fetch(API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                // El cuerpo debe ser un JSON con la clave 'message'
+                body: JSON.stringify({ message: message })
+            });
+
+            const data = await response.json();
+
+            // 3. Manejar la respuesta del servidor
+            if (response.ok) {
+                // Si la respuesta es exitosa (código 200)
+                addMessage(data.response, 'bot');
+            } else {
+                // Si hay un error (ej: código 400 o 500)
+                addMessage(`ERROR de API: ${data.error || 'No se pudo obtener la respuesta.'}`, 'bot');
+            }
+
+        } catch (error) {
+            // 4. Manejar errores de red (ej: RPi apagada o dirección incorrecta)
+            console.error('Error de conexión:', error);
+            addMessage('Error: No se pudo conectar al servidor de la Raspberry Pi. Revisa la IP y el puerto.', 'bot');
+        }
+    }
+
+    // Event Listeners: Enviar mensaje al hacer clic o presionar Enter
+    sendButton.addEventListener('click', sendMessage);
+    inputElement.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+            sendMessage();
+        }
+    });
+
+    // Pequeño chequeo de conexión inicial (opcional)
+    console.log(`Intentando conectar a: ${API_URL}`);
+</script>
+
+</body>
+</html>
